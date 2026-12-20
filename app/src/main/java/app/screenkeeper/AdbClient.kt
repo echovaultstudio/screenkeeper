@@ -18,11 +18,12 @@ import java.nio.ByteOrder
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
+import java.security.PrivateKey
+import java.security.Signature
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.RSAKeyGenParameterSpec
 import java.security.spec.X509EncodedKeySpec
-import javax.crypto.Cipher
 
 class AdbException(message: String) : IOException(message)
 
@@ -58,7 +59,7 @@ class AdbClient private constructor(private val socket: Socket, private val keys
                 CNXN -> { maxData = m.arg1.coerceIn(1024, MAX_PAYLOAD); return }
                 AUTH -> if (m.arg0 == AUTH_TOKEN) {
                     when {
-                        !sentSignature -> { send(AUTH, AUTH_SIGNATURE, 0, sign(m.data)); sentSignature = true }
+                        !sentSignature -> { send(AUTH, AUTH_SIGNATURE, 0, signToken(keys.private, m.data)); sentSignature = true }
                         !sentPublicKey -> {
                             send(AUTH, AUTH_RSAPUBLICKEY, 0, publicKeyString(keys.public as RSAPublicKey))
                             sentPublicKey = true
@@ -71,14 +72,6 @@ class AdbClient private constructor(private val socket: Socket, private val keys
                 STLS -> throw AdbException("This port needs wireless-debugging pairing. Use the TV's \"Network debugging\" (port 5555) instead.")
             }
         }
-    }
-
-    /** adb signs the 20-byte token as if it were a SHA-1 digest (PKCS#1 v1.5). */
-    private fun sign(token: ByteArray): ByteArray {
-        val c = Cipher.getInstance("RSA/ECB/PKCS1Padding")
-        c.init(Cipher.ENCRYPT_MODE, keys.private)
-        c.update(SHA1_DIGEST_INFO)
-        return c.doFinal(token)
     }
 
     // ---------- Streams ----------
@@ -199,6 +192,15 @@ class AdbClient private constructor(private val socket: Socket, private val keys
         private val SHA1_DIGEST_INFO = byteArrayOf(
             0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
         )
+
+        /** adb signs the 20-byte token as if it were a SHA-1 digest (PKCS#1 v1.5). */
+        internal fun signToken(key: PrivateKey, token: ByteArray): ByteArray =
+            Signature.getInstance("NONEwithRSA").run {
+                initSign(key)
+                update(SHA1_DIGEST_INFO)
+                update(token)
+                sign()
+            }
 
         /** Connect and authenticate. [onApprovalNeeded] runs (on this thread) when the TV is showing its Allow prompt. */
         fun connect(ctx: Context, host: String, port: Int, onApprovalNeeded: () -> Unit): AdbClient {
