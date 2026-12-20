@@ -67,6 +67,26 @@ jobs:
           ./gradlew --no-daemon --stacktrace --continue testDebugUnitTest lintDebug assembleRelease
           cp app/build/outputs/apk/release/app-release.apk Screenkeeper.apk
 
+      # One annotation per lint rule, so the errors are readable on the pull request without downloading the report.
+      - name: Show lint errors
+        if: failure()
+        shell: python
+        run: |
+          import collections, os, xml.etree.ElementTree as ET
+          report = "app/build/reports/lint-results-debug.xml"
+          if os.path.exists(report):
+              rules = collections.defaultdict(list)
+              for issue in ET.parse(report).getroot().iter("issue"):
+                  if issue.get("severity") in ("Error", "Fatal"):
+                      at = issue.find("location")
+                      path = os.path.relpath(at.get("file")) if at is not None else "?"
+                      line = at.get("line", "?") if at is not None else "?"
+                      rules[issue.get("id")].append((path, line, issue.get("message").replace("\n", " ")))
+              for rule, found in sorted(rules.items()):
+                  lines = [f"{len(found)} x {rule}: {found[0][2]}"] + [f"{p}:{l}" for p, l, _ in found]
+                  text = "\n".join(lines).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                  print(f"::error title=Lint {rule}::{text}")
+
       - name: Version
         id: version
         run: echo "version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
