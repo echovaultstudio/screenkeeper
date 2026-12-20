@@ -39,7 +39,7 @@ class AdbUpdateActivity : Activity() {
         page.addView(text(getString(R.string.adb_update_address), 14f, Palette.MUTED))
         address = EditText(this).apply {
             setText(store.adbAddress() ?: saved?.host?.let { "$it:${AdbClient.DEFAULT_PORT}" } ?: "")
-            hint = "192.168.1.50:5555"
+            hint = getString(R.string.adb_update_address_hint)
             textSize = 18f
             setTextColor(Palette.TEXT)
             setHintTextColor(Palette.MUTED)

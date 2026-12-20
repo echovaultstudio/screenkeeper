@@ -89,7 +89,7 @@ class RemoteActivity : Activity() {
         page.addView(list)
 
         val manual = button(getString(R.string.remote_enter_ip)) {
-            prompt(getString(R.string.remote_enter_ip), getString(R.string.remote_ip_help), "192.168.1.50", numeric = false) { host ->
+            prompt(getString(R.string.remote_enter_ip), getString(R.string.remote_ip_help), getString(R.string.remote_ip_hint), numeric = false) { host ->
                 if (host.isNotEmpty()) connect(host, host)
             }
         }
