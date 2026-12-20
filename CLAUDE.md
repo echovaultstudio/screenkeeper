@@ -8,7 +8,7 @@ Never merge, or turn on auto-merge, until every check below has finished on the 
 |---|---|
 | SonarQube Cloud (`SonarCloud Code Analysis`) | The PR's checks, and the [project's issues](https://sonarcloud.io/project/issues?id=echovaultstudio_screenkeeper&issueStatuses=OPEN%2CCONFIRMED) |
 | Gitar (`Gitar`) | The PR's summary comment **and** its inline comments |
-| Build and unit tests | Not run on PRs: the `Build APK` workflow only runs on `main`, and a merge publishes a release. Run `./gradlew testDebugUnitTest assembleRelease` first |
+| GitHub Actions (`Build APK`) | The PR's checks: unit tests, Android Lint and the release build. A merge to `main` publishes a release |
 
 1. Read the findings themselves. A green check is not enough: Gitar can pass and still list open findings.
 2. Fix every error, bug and security issue the PR introduces or a check reports on it, then push and wait for the checks to run again.
