@@ -18,9 +18,9 @@ Check it works: `adb version`
 
 ## 2. Download the APK
 
-`https://github.com/echovaultstudio/screenkeeper/raw/main/dist/Screenkeeper.apk`
+`https://github.com/echovaultstudio/screenkeeper/releases/latest/download/Screenkeeper.apk`
 
-With a terminal: `curl -LO https://github.com/echovaultstudio/screenkeeper/raw/main/dist/Screenkeeper.apk`
+With a terminal: `curl -LO https://github.com/echovaultstudio/screenkeeper/releases/latest/download/Screenkeeper.apk`
 
 ## 3. Connect the device
 

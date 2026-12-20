@@ -1,22 +1,30 @@
+# Pull requests: unit tests, Android Lint and a test build, kept as an artifact and never published.
+# main and v* tags: the same, then the signed APK is published.
 name: Build APK
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["dist/**"]
+  pull_request:
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
+    name: Build APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
-      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      # Only main and version tags get the release key; everything else is signed with the debug key.
+      PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signed: ${{ steps.key.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,65 +40,82 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       # Optional: a fixed signing key so new builds install over old ones (keeps your rules).
       - name: Decode release keystore
-        if: env.KEYSTORE_BASE64 != ''
+        id: key
+        if: env.PUBLISH == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "SK_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          echo "SK_KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
-          echo "SK_KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> "$GITHUB_ENV"
-          echo "SK_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SK_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No release key set; signing with the debug key."
+          fi
 
-      - name: Build APK
-        id: build
+      - name: Unit tests, lint and release build
+        env:
+          SK_KEYSTORE_PASSWORD: ${{ env.PUBLISH == 'true' && secrets.KEYSTORE_PASSWORD || '' }}
+          SK_KEY_ALIAS: ${{ env.PUBLISH == 'true' && secrets.KEY_ALIAS || '' }}
+          SK_KEY_PASSWORD: ${{ env.PUBLISH == 'true' && secrets.KEY_PASSWORD || '' }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease
+          ./gradlew --no-daemon --stacktrace --continue testDebugUnitTest lintDebug assembleRelease
           cp app/build/outputs/apk/release/app-release.apk Screenkeeper.apk
-          echo "version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
-      - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Version
+        id: version
+        run: echo "version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            app/build/reports/lint-results-debug.*
+            app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
           name: Screenkeeper-apk
           path: Screenkeeper.apk
+          if-no-files-found: error
 
-      # Keep the latest APK in the repo so there is a permanent download link without needing a release.
-      - name: Publish APK to dist/
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
-        run: |
-          mkdir -p dist
-          cp Screenkeeper.apk dist/Screenkeeper.apk
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/Screenkeeper.apk
-          git diff --cached --quiet || git commit -m "Build: update dist/Screenkeeper.apk from ${GITHUB_SHA::7} [skip ci]"
-          git push origin HEAD:main
+  release:
+    name: Release
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Screenkeeper-apk
 
       # Every build of main becomes (or refreshes) the GitHub Release for its version, so the Releases page
       # always has the current APK. Bump versionName in app/build.gradle.kts to start a new release.
       - name: GitHub Release
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.build.outputs.version) }}
-          name: Screenkeeper ${{ steps.build.outputs.version }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.build.outputs.version) }}
+          name: Screenkeeper ${{ needs.build.outputs.version }}
           files: Screenkeeper.apk
           make_latest: true
           body: |
             One APK for phones, tablets and Android TV (NVIDIA Shield). Install the same file on the TV and on the phone that controls it.
 
-            Permanent link: https://github.com/echovaultstudio/screenkeeper/raw/main/dist/Screenkeeper.apk
+            Permanent link: https://github.com/echovaultstudio/screenkeeper/releases/latest/download/Screenkeeper.apk
 
       # Our own F-Droid repo (https://siansa.app/fdroid/repo). Same key and secrets as Siansa; the server only takes
       # release-signed APKs of known packages, so this is skipped until the signing secrets exist.
       - name: Publish to the F-Droid repo
-        if: github.ref == 'refs/heads/main' && env.KEYSTORE_BASE64 != ''
+        if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
         continue-on-error: true
         env:
           FDROID_HOST: ${{ secrets.FDROID_HOST }}
