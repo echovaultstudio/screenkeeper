@@ -25,13 +25,13 @@ A screen-time and parental-control app for Android phones, tablets and Android T
 In F-Droid (or Droid-ify / Neo Store): *Settings → Repositories → +*, add `https://siansa.app/fdroid/repo`, then search for Screenkeeper. New versions show up as normal updates.
 
 **Option B — direct download (no tools needed)**
-Every push to `main` builds the app and commits the result to [`dist/Screenkeeper.apk`](dist/Screenkeeper.apk). Permanent link for phones, the Shield's *Downloader* app, or `wget`:
+Every push to `main` builds the app and updates the GitHub Release of its version. Permanent link to the latest one for phones, the Shield's *Downloader* app, or `wget`:
 
 ```
-https://github.com/echovaultstudio/screenkeeper/raw/main/dist/Screenkeeper.apk
+https://github.com/echovaultstudio/screenkeeper/releases/latest/download/Screenkeeper.apk
 ```
 
-The same APK is attached to the GitHub Release of each version (the Releases page is updated by every build of `main`) and to each **Actions** run as the `Screenkeeper-apk` artifact.
+Older versions are on the [Releases](../../releases) page. Each **Actions** run also has its APK as the `Screenkeeper-apk` artifact.
 
 **Option C — Android Studio**
 Open the folder, wait for sync, then *Build → Build App Bundle(s) / APK(s) → Build APK(s)*.

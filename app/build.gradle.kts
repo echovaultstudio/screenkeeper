@@ -48,7 +48,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     lint {
-        abortOnError = false
+        abortOnError = true
         // Sideloaded app: don't fail release builds on Play Store target-SDK policy checks.
         checkReleaseBuilds = false
         disable += "ExpiredTargetSdkVersion"
